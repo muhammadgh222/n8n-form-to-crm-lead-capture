@@ -1,0 +1,593 @@
+{
+  "name": "Project 1 - Lead Capture",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-capture",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c673b733-231f-4f1b-aa20-f95f22330449",
+      "name": "Webhook",
+      "webhookId": "e7a39660-3550-4bcc-ad5b-d8f4cf927c3f"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\n\nconst clean = (v) => (typeof v === 'string' ? v.trim() : '');\n\nconst name = clean(body.name);\nconst email = clean(body.email).toLowerCase();\nconst phone = clean(body.phone).replace(/[^\\d+]/g, '');\nconst message = clean(body.message);\nconst source = clean(body.source) || 'website';\n\nconst errors = [];\nif (name.length < 2) errors.push('name is required (min 2 characters)');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) errors.push('a valid email is required');\nif (phone && phone.replace(/\\D/g, '').length < 7) errors.push('phone looks too short');\n\nconst [firstname, ...rest] = name.split(/\\s+/);\n\nreturn [{\n  json: {\n    valid: errors.length === 0,\n    errors,\n    lead: { name, firstname, lastname: rest.join(' '), email, phone, message, source },\n    received_at: new Date().toISOString()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "d7d1c17c-4973-4f75-9837-9a6088698dd4",
+      "name": "Validate and Normalize"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9d02e4e1-5f8e-4a24-b59c-3ee68a38b5f2",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "8e53d297-6ed6-49ae-ac41-1fae0b9c4698",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"errors\": $('Validate and Normalize').item.json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        816,
+        144
+      ],
+      "id": "10040d84-e19f-43df-bf3a-8dbc8422de56",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $json.lead.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.lead.firstname }}",
+          "lastName": "={{ $json.lead.lastname }}",
+          "phoneNumber": "={{ $json.lead.phone }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "03d24c83-a591-443d-b373-31f04817d33e",
+      "name": "HubSpot - Upsert Contact",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "vnw6ntXN5xgdPKtn",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "appointmentscheduled",
+        "additionalFields": {
+          "associatedVids": "={{ $json.vid ?? $json.id }}",
+          "dealName": "={{ 'Website lead: ' + $('Validate and Normalize').item.json.lead.name }}"
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "99bc9ba8-cd4a-46f9-944c-a0d124ac2f6e",
+      "name": "HubSpot - Create Deal",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "vnw6ntXN5xgdPKtn",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o",
+          "mode": "list",
+          "cachedResultName": "Leads Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "received_at ": "={{ $('Validate and Normalize').item.json.received_at }}",
+            "status": "saved",
+            "name": "={{ $('Validate and Normalize').item.json.lead.name }}",
+            "email": "={{ $('Validate and Normalize').item.json.lead.email }}",
+            "phone": "={{ $('Validate and Normalize').item.json.lead.phone }}",
+            "message": "={{ $('Validate and Normalize').item.json.lead.message }}",
+            "source": "={{ $('Validate and Normalize').item.json.lead.source }}",
+            "hubspot_contact_id": "={{ $('HubSpot - Upsert Contact').item.json.vid }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "received_at ",
+              "displayName": "received_at ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hubspot_contact_id",
+              "displayName": "hubspot_contact_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1008,
+        -96
+      ],
+      "id": "7adb738a-fff7-45f4-8e9a-eceb7ac5f380",
+      "name": "Sheets - Log Saved",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "86w0yTbm9xaG6EnE",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o",
+          "mode": "list",
+          "cachedResultName": "Leads Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oseZ41eOzlVF4H4kTNQS0pqKnh5mudfW1aFXhrUb87o/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "received_at ": "={{ $json.received_at }}",
+            "status": "invalid",
+            "name": "={{ $json.lead.name }}",
+            "email": "={{ $json.lead.email }}",
+            "phone": "={{ $json.lead.phone }}",
+            "message": "={{ $json.lead.message }}",
+            "source": "=  {{ $json.lead.source }}",
+            "error": "={{ $json.errors.join('; ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "received_at ",
+              "displayName": "received_at ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hubspot_contact_id",
+              "displayName": "hubspot_contact_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        576,
+        128
+      ],
+      "id": "0b81f055-4524-4268-a499-3326cbd3699e",
+      "name": "Sheets - Log Invalid",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "86w0yTbm9xaG6EnE",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"lead\": $('Validate and Normalize').item.json.lead } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1632,
+        -96
+      ],
+      "id": "d2b34d35-47f3-438e-8e8d-42c328fcc394",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "sendTo": "dev.muhammad222000@gmail.com",
+        "subject": "=New lead: {{ $('Validate and Normalize').item.json.lead.name }}",
+        "emailType": "text",
+        "message": "={{ $('Validate and Normalize').item.json.lead.name }} ({{ $('Validate and Normalize').item.json.lead.email }}) wrote: {{ $('Validate and Normalize').item.json.lead.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        -96
+      ],
+      "id": "f0f5b6ea-89d3-425c-b5de-da01192d37cc",
+      "name": "Notify Rep",
+      "webhookId": "042f24e1-a297-42b3-bd2d-06c29de7ec7b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v80jtO44gsDy3IT7",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Validate and Normalize').item.json.lead.email }}",
+        "subject": "Thanks for contacting us",
+        "emailType": "text",
+        "message": "=Hi {{ $('Validate and Normalize').item.json.lead.firstname }},  Thanks for reaching out. We received your message and will get back to you within one business day.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1424,
+        -96
+      ],
+      "id": "a1f65a83-4d2f-44ad-b710-8e440afd63f1",
+      "name": "Auto Reply",
+      "webhookId": "161c27c7-f130-43bc-b9a6-5c8b5bd6970b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v80jtO44gsDy3IT7",
+          "name": "Gmail account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Normalize": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets - Log Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Create Deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Create Deal": {
+      "main": [
+        [
+          {
+            "node": "Sheets - Log Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Log Invalid": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Log Saved": {
+      "main": [
+        [
+          {
+            "node": "Notify Rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Rep": {
+      "main": [
+        [
+          {
+            "node": "Auto Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "88ND27oUXtq6wSzr",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "a04be70b-78d6-415a-a7f0-c1f2a474302d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1fb67a0dac05eae387254a7f927468ca46a6f666689fb58d1c0275909454679d"
+  },
+  "nodeGroups": [],
+  "id": "TPJdRRvNTKLNURih",
+  "tags": []
+}
